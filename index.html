@@ -28,6 +28,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .tabs button:hover{background:#f1f5fb;color:var(--ink)}
 .tabs button.active{background:var(--blue2);color:var(--blue);font-weight:700}
 .badge{margin-left:auto;font-size:11px;color:var(--green);background:#e9f7f0;border:1px solid #c9eadb;border-radius:20px;padding:5px 11px;white-space:nowrap}
+.soundBtn{margin-left:8px;font-size:11px;border:1px solid #f0d3a0;background:#fff6e6;color:#b4761d;border-radius:20px;padding:5px 11px;white-space:nowrap}
+.soundBtn.ready{border-color:#c9eadb;background:#e9f7f0;color:var(--green)}
 main{max-width:1280px;margin:0 auto;padding:20px 22px 60px}
 .view{display:none;animation:fade .2s ease}
 .view.active{display:block}
@@ -127,6 +129,7 @@ input[type=range]{accent-color:var(--blue)}
     <button data-view="lesson2">第二课 · 节奏猜谜</button>
     <button data-view="lesson3">第三课 · 创作与可视化</button>
   </nav>
+  <button class="soundBtn" id="soundBtn" title="浏览器需要点击一次才能播放声音">🔇 点我开启声音</button>
   <span class="badge">● 完全离线 · 无需联网</span>
 </header>
 
@@ -323,8 +326,29 @@ const AudioEngine=(()=>{
     src.connect(bp);bp.connect(g);g.connect(master);src.start(when);active.push(src);
   }
   function stopAll(){if(!ctx)return;active.forEach(n=>{try{n.stop()}catch(e){}});active.length=0;}
-  return {ensure,now,tone,noise,stopAll};
+  /* 浏览器自动播放策略：AudioContext 必须在用户手势后 resume。
+     任意点击/按键时尽早解锁，并播放一段极短静音把音频通道“点亮”。 */
+  function unlock(){
+    const c=ensure();
+    if(!c)return;
+    const go=()=>{
+      if(c.state!=='running')return;
+      try{
+        const g=c.createGain();g.gain.value=.0001;g.connect(c.destination);
+        const o=c.createOscillator();o.connect(g);
+        o.start(c.currentTime);o.stop(c.currentTime+.02);
+      }catch(e){}
+    };
+    if(c.state==='suspended'){
+      try{const p=c.resume();if(p&&p.then)p.then(go).catch(()=>{});else go();}catch(e){}
+    }else go();
+  }
+  return {ensure,now,tone,noise,stopAll,unlock};
 })();
+/* 首次交互解锁（捕获阶段，先于任何按钮点击） */
+['pointerdown','keydown','touchstart'].forEach(ev=>{
+  document.addEventListener(ev,()=>AudioEngine.unlock(),{capture:true,once:true,passive:true});
+});
 
 /* =========================================================
    2. 第一课：翻卡游戏
@@ -782,6 +806,20 @@ $$('#tabs button').forEach(b=>b.onclick=()=>{
   AudioEngine.stopAll();
   if(b.dataset.view!=='lesson3')clearTimers();
 });
+/* 声音状态按钮 */
+(function(){
+  const btn=$('#soundBtn');
+  if(!btn)return;
+  const ready=()=>{const c=AudioEngine.ensure();return c&&c.state==='running';};
+  const refresh=()=>{
+    if(ready()){btn.textContent='🔊 声音已开启';btn.classList.add('ready');}
+    else{btn.textContent='🔇 点我开启声音';btn.classList.remove('ready');}
+  };
+  btn.onclick=()=>{AudioEngine.unlock();setTimeout(refresh,120);};
+  // 音频状态会在首次交互解锁后更新
+  ['pointerdown','keydown','touchstart'].forEach(ev=>document.addEventListener(ev,()=>setTimeout(refresh,150),{passive:true}));
+  setTimeout(refresh,400);
+})();
 initCards();initLesson2();initStudio();initViz();
 </script>
 </body>
