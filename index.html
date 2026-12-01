@@ -836,9 +836,12 @@ const NOTE_TYPES=[
   {key:'quarter',name:'Quarter',beats:1,label:'1 beat', color:'#e08e3c',filled:true,  stem:true,  flag:false},
   {key:'eighth',name:'Eighth',beats:.5,label:'½ beat', color:'#4a86c9',filled:true,  stem:true,  flag:true}
 ];
-let melody=Array.from({length:16},()=>({pitch:null,dur:1})),curType=NOTE_TYPES[2],selected=0;
+const BEATS_PER_BAR=4,MEASURE_W=196,PX_PER_BEAT=44;
+let bars=[[],[]],melody=[],curType=NOTE_TYPES[2],selectedId=null,noteSeq=0;
 let playTimers=[],playing=false,paused=false,playIndex=0;
 function pitchFreq(p){return 261.626*Math.pow(2,SEMI[p]/12);}
+function rebuildMelody(){melody=bars.flat();}
+function barBeats(bar){return bar.reduce((a,n)=>a+n.dur,0);}
 
 /* 音符库小图标（每个时值画对形状：全空心无干、二分空心中有干、四分实心中有干、八分加符尾） */
 function libNoteSVG(t){
@@ -864,63 +867,66 @@ function renderLibrary(){
   });
 }
 
-/* 五线谱：谱号 + 4/4 拍号 + 两小节（每小节 8 格，共 16 格）+ 小节编号 */
-const STAFF={left:70,right:880,top:56,gap:15};
+/* 五线谱：标准高音谱号 + 4/4 拍号 + 等宽小节（每小节恰好 4 拍）+ 编号与拍数显示 */
+const STAFF={left:150,top:56,gap:15};
 const STEP_Y=[137,130,122,115,107,100,92,85,77,70,62,55,47]; // pitch 0..12 对应 y，越高音越靠上
-function gridX(i){return STAFF.left+55+i*47.5;}
-function cellFromX(x){return clamp(Math.floor((x-STAFF.left-30)/47.5),0,15);}
 function pitchFromY(y){let best=0,bd=1e9;STEP_Y.forEach((sy,i)=>{const d=Math.abs(sy-y);if(d<bd){bd=d;best=i;}});return best;}
+function barLeft(i){return STAFF.left+i*MEASURE_W;}
+function barFromX(x){return clamp(Math.floor((x-STAFF.left)/MEASURE_W),0,bars.length-1);}
+function staffWidth(){return STAFF.left+bars.length*MEASURE_W+24;}
+function fmtBeats(b){return Number.isInteger(b)?String(b):b.toFixed(1).replace('.5','½');}
+
 function renderStudio(){
   const svg=$('#studioStaff');let h='';
-  const yTop=STAFF.top;
-  /* 小节高亮：当前选中格所在小节 */
-  const half=8, selHalf=selected<half?0:1;
-  h+=`<rect x="${STAFF.left+half*8*47.5}" y="${yTop-24}" width="400" height="150" rx="8" fill="#eaf2ff" opacity="${selHalf===1?'.75':'.35'}"/>`;
-  h+=`<rect x="${STAFF.left}" y="${yTop-24}" width="380" height="150" rx="8" fill="#eaf2ff" opacity="${selHalf===0?'.75':'.35'}"/>`;
-  /* 选中格光标 */
-  const cx0=gridX(selected);
-  h+=`<rect x="${cx0-19}" y="${yTop-30}" width="38" height="160" rx="8" fill="#fff" opacity=".55" stroke="#bcd4f5" stroke-dasharray="4 3"/>`;
+  const yTop=STAFF.top,yBot=yTop+4*STAFF.gap,W=staffWidth();
+  svg.setAttribute('viewBox',`0 0 ${W} 205`);
+  svg.setAttribute('width',W);
+  /* 选中音符所在小节高亮 */
+  let selBar=-1;
+  if(selectedId!==null)bars.forEach((bar,i)=>{if(bar.some(n=>n.id===selectedId))selBar=i;});
+  /* 小节背景 + 编号 + 拍数填充 */
+  bars.forEach((bar,i)=>{
+    const bl=barLeft(i),used=barBeats(bar),full=used>=BEATS_PER_BAR-1e-9;
+    h+=`<rect x="${bl}" y="${yTop-32}" width="${MEASURE_W}" height="154" rx="9" fill="${i===selBar?'#e9f1ff':'#f8fbff'}" opacity="${full?'.95':'.72'}"/>`;
+    h+=`<text x="${bl+MEASURE_W/2}" y="${yTop-32}" text-anchor="middle" font-size="12" font-weight="700" fill="#5b7295">Bar ${i+1}</text>`;
+    h+=`<text data-barflag="${i}" x="${bl+MEASURE_W/2}" y="${yTop-17}" text-anchor="middle" font-size="11" font-weight="700" fill="${full?'#2fa36b':'#8b9ab0'}">${fmtBeats(used)}/4 ${full?'✓':''}</text>`;
+  });
   /* 五条线 */
-  for(let i=0;i<5;i++){const y=yTop+i*STAFF.gap;h+=`<line x1="${STAFF.left}" y1="${y}" x2="${STAFF.right}" y2="${y}" stroke="#7c93b5" stroke-width="1.4"/>`;}
-  /* 小节分界线 */
-  const midX=STAFF.left+380;
-  h+=`<line x1="${midX}" y1="${yTop}" x2="${midX}" y2="${yTop+4*STAFF.gap}" stroke="#7c93b5" stroke-width="1.8"/>`;
-  h+=`<line x1="${STAFF.right}" y1="${yTop}" x2="${STAFF.right}" y2="${yTop+4*STAFF.gap}" stroke="#7c93b5" stroke-width="2.2"/>`;
-  /* 小节编号 */
-  h+=`<text x="${STAFF.left+180}" y="${yTop-32}" text-anchor="middle" font-size="13" font-weight="700" fill="#5b7295">1</text>`;
-  h+=`<text x="${midX+190}" y="${yTop-32}" text-anchor="middle" font-size="13" font-weight="700" fill="#5b7295">2</text>`;
-  /* 标准高音谱号（放大到约 90px 高，第二线 G 位置对齐） */
+  for(let i=0;i<5;i++){const y=yTop+i*STAFF.gap;h+=`<line x1="${STAFF.left}" y1="${y}" x2="${STAFF.left+bars.length*MEASURE_W}" y2="${y}" stroke="#7c93b5" stroke-width="1.4"/>`;}
+  /* 小节线：起始线、各分隔线、末尾双线 */
+  h+=`<line x1="${STAFF.left}" y1="${yTop}" x2="${STAFF.left}" y2="${yBot}" stroke="#7c93b5" stroke-width="1.8"/>`;
+  for(let i=1;i<bars.length;i++){const x=barLeft(i);h+=`<line x1="${x}" y1="${yTop}" x2="${x}" y2="${yBot}" stroke="#7c93b5" stroke-width="1.6"/>`;}
+  const rx=STAFF.left+bars.length*MEASURE_W;
+  h+=`<line x1="${rx-6}" y1="${yTop}" x2="${rx-6}" y2="${yBot}" stroke="#7c93b5" stroke-width="1.6"/><line x1="${rx}" y1="${yTop}" x2="${rx}" y2="${yBot}" stroke="#7c93b5" stroke-width="3"/>`;
+  /* 标准高音谱号 */
   const clefScale=3.7,clefY=yTop+STAFF.gap*3-clefScale*12;
-  h+=`<g transform="translate(80 ${clefY}) scale(${clefScale})"><path d="${CLEF_PATH}" fill="#2f6fed"/></g>`;
-  /* 4/4 拍号 */
-  h+=`<text x="130" y="${yTop+STAFF.gap*1.7}" text-anchor="middle" font-size="30" font-weight="800" font-family="Georgia,serif" fill="#2b4a74">4</text>`;
-  h+=`<text x="130" y="${yTop+STAFF.gap*4.1}" text-anchor="middle" font-size="30" font-weight="800" font-family="Georgia,serif" fill="#2b4a74">4</text>`;
-  /* 音符 */
-  melody.forEach((m,i)=>{
-    if(m.pitch===null)return;
-    const x=gridX(i),y=STEP_Y[m.pitch],col=i===selected?'#e08e3c':(DEGREE_COLORS[JIANPU_MAP[m.pitch].d]||'#2f6fed');
-    /* 加线（超出五线谱上下） */
-    if(y<yTop)h+=`<line x1="${x-16}" y1="${y}" x2="${x+16}" y2="${y}" stroke="#7c93b5" stroke-width="1.3"/>`;
-    if(y>yTop+4*STAFF.gap)h+=`<line x1="${x-16}" y1="${y}" x2="${x+16}" y2="${y}" stroke="#7c93b5" stroke-width="1.3"/>`;
-    /* 符头 */
-    const filled=m.dur<=1;
-    h+=`<ellipse cx="${x}" cy="${y}" rx="9.5" ry="6.5" transform="rotate(-20 ${x} ${y})" fill="${filled?col:'#fff'}" stroke="${col}" stroke-width="2.4"/>`;
-    /* 符干 */
-    if(m.dur>=.5&&m.dur<=2){const up=y>yTop+2*STAFF.gap;const sx=up?x-9:x+9,ey=up?y-38:y+38;
-      h+=`<line x1="${sx}" y1="${y}" x2="${sx}" y2="${ey}" stroke="${col}" stroke-width="2.2" stroke-linecap="round"/>`;
-      if(m.dur===.5){h+=`<path d="M${sx} ${ey} q14 3 12 13" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round"/>`;}
-    }
-    if(m.dur===4){h+=`<circle cx="${x}" cy="${y}" r="2" fill="${col}"/>`;}
+  h+=`<g transform="translate(24 ${clefY}) scale(${clefScale})"><path d="${CLEF_PATH}" fill="#2f6fed"/></g>`;
+  /* 4/4 拍号：上 4 下 4，传统记谱样式 */
+  h+=`<text x="112" y="${yTop+STAFF.gap*1.7}" text-anchor="middle" font-size="30" font-weight="800" font-family="Georgia,serif" fill="#2b4a74">4</text>`;
+  h+=`<text x="112" y="${yTop+STAFF.gap*4.1}" text-anchor="middle" font-size="30" font-weight="800" font-family="Georgia,serif" fill="#2b4a74">4</text>`;
+  /* 音符：按小节内累计拍数定位，相邻符头间隔=(dur1+dur2)/2 拍，天然不重叠 */
+  bars.forEach((bar,i)=>{
+    let used=0;
+    bar.forEach(n=>{
+      const x=barLeft(i)+18+(used+n.dur/2)*PX_PER_BEAT,y=STEP_Y[n.pitch];used+=n.dur;
+      const col=n.id===selectedId?'#e08e3c':(DEGREE_COLORS[JIANPU_MAP[n.pitch].d]||'#2f6fed');
+      if(y<yTop)h+=`<line x1="${x-16}" y1="${y}" x2="${x+16}" y2="${y}" stroke="#7c93b5" stroke-width="1.3"/>`;
+      if(y>yBot)h+=`<line x1="${x-16}" y1="${y}" x2="${x+16}" y2="${y}" stroke="#7c93b5" stroke-width="1.3"/>`;
+      const filled=n.dur<=1;
+      h+=`<ellipse data-nid="${n.id}" cx="${x}" cy="${y}" rx="9.5" ry="6.5" transform="rotate(-20 ${x} ${y})" fill="${filled?col:'#fff'}" stroke="${col}" stroke-width="2.4" style="cursor:pointer"/>`;
+      if(n.dur>=.5&&n.dur<=2){const up=y>yTop+2*STAFF.gap;const sx=up?x-9:x+9,ey=up?y-38:y+38;
+        h+=`<line x1="${sx}" y1="${y}" x2="${sx}" y2="${ey}" stroke="${col}" stroke-width="2.2" stroke-linecap="round"/>`;
+        if(n.dur===.5){h+=`<path d="M${sx} ${ey} q14 3 12 13" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round"/>`;}
+      }
+      if(n.dur===4)h+=`<circle cx="${x}" cy="${y}" r="2.5" fill="${col}"/>`;
+    });
   });
   svg.innerHTML=h;
-  const noteN=melody.filter(m=>m.pitch!==null).length;
-  $('#noteCount').textContent=noteN+' '+(noteN===1?'note':'notes');
-  $('#miniJianpu').innerHTML=melody.map((m,i)=>{
-    if(m.pitch===null)return '<span style="color:#b6c1d1">—</span>';
-    const j=JIANPU_MAP[m.pitch];return `<span style="${i===selected?'border-color:#e08e3c;background:#fff4e6':''}">${j.d}${m.dur===.5?'̲':m.dur===4?' —':''}</span>`;
-  }).join('');
-  const m=melody[selected];
-  $('#staffReadout').textContent=m.pitch===null?`Selected: spot ${selected+1} · empty`:`Selected: spot ${selected+1} · ${JIANPU_MAP[m.pitch].d} · ${m.dur} beat${m.dur===1?'':'s'} · ${pitchFreq(m.pitch).toFixed(1)} Hz`;
+  rebuildMelody();
+  $('#noteCount').textContent=melody.length+' '+(melody.length===1?'note':'notes');
+  $('#miniJianpu').innerHTML=melody.map(n=>`<span style="${n.id===selectedId?'border-color:#e08e3c;background:#fff4e6':''}">${JIANPU_MAP[n.pitch].d}${n.dur===.5?'̲':n.dur===4?' —':''}</span>`).join('');
+  const sel=melody.find(n=>n.id===selectedId);
+  $('#staffReadout').textContent=sel?`Selected · ${JIANPU_MAP[sel.pitch].d} · ${sel.dur} beat${sel.dur===1?'':'s'} · ${pitchFreq(sel.pitch).toFixed(1)} Hz`:`Pick a note, then tap a bar · each bar holds exactly 4 beats`;
 }
 
 /* 播放控制：播放 / 暂停 / 停止 / 重播 */
@@ -940,7 +946,7 @@ function scheduleFrom(index){
       AudioEngine.tone({freq:pitchFreq(m.pitch),when:t0+t,dur:m.dur*spb*.9,gain:.19});any=true;
     }
     t+=m.dur*spb;
-    if(m.pitch!==null)playTimers.push(setTimeout(()=>{selected=i;renderStudio();},t*1000));
+    if(m.pitch!==null)playTimers.push(setTimeout(()=>{selectedId=melody[i].id;renderStudio();},t*1000));
   }
   playTimers.push(setTimeout(()=>stopPlayback(),(t+.15)*1000));
   if(!any){stopPlayback();}
@@ -960,32 +966,66 @@ function pauseMelody(){
   $('#melodyPlay').disabled=false;$('#melodyPlay').textContent='▶ Resume';$('#mPause').disabled=true;
 }
 
+function addNoteToBar(barIdx,pitch,type){
+  const bar=bars[barIdx],used=barBeats(bar);
+  if(used+type.beats>BEATS_PER_BAR+1e-9){
+    /* 满小节：友好反馈 + 该小节拍数文字闪红，不插入 */
+    $('#staffReadout').textContent=`Bar ${barIdx+1} already has ${fmtBeats(used)}/4 beats. Remove a note or continue in the next bar.`;
+    const flag=$('#studioStaff').querySelector(`[data-barflag="${barIdx}"]`);
+    if(flag){flag.setAttribute('fill','#e05b64');setTimeout(()=>{if(flag.isConnected)flag.setAttribute('fill','#2fa36b');},800);}
+    return false;
+  }
+  const n={id:++noteSeq,pitch,dur:type.beats};
+  bar.push(n);selectedId=n.id;
+  if(barBeats(bars[bars.length-1])>=BEATS_PER_BAR-1e-9)bars.push([]);
+  renderStudio();
+  if($('#studioSound').checked)AudioEngine.tone({freq:pitchFreq(pitch),when:AudioEngine.now()+.01,dur:.35,gain:.18});
+  return true;
+}
+function flashBarFull(i){
+  $('#staffReadout').textContent=`Bar ${i+1} is complete (4/4). Start a new bar.`;
+}
 function initStudio(){
   renderLibrary();renderStudio();
   const svg=$('#studioStaff');
-  function placeAt(x,y){
-    const cell=cellFromX(x),pitch=pitchFromY(y);
-    selected=cell;melody[cell].pitch=pitch;melody[cell].dur=curType.beats;
-    renderStudio();
-    if($('#studioSound').checked)AudioEngine.tone({freq:pitchFreq(pitch),when:AudioEngine.now()+.01,dur:.35,gain:.18});
+  function evtXY(e){
+    const r=svg.getBoundingClientRect(),vb=svg.viewBox.baseVal;
+    return{x:(e.clientX-r.left)/r.width*vb.width,y:(e.clientY-r.top)/r.height*205};
   }
   svg.addEventListener('click',e=>{
-    const r=svg.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*900,y=(e.clientY-r.top)/r.height*205;
-    placeAt(x,y);
+    const nid=e.target.getAttribute&&e.target.getAttribute('data-nid');
+    if(nid){selectedId=+nid;renderStudio();return;}
+    const {x,y}=evtXY(e);
+    if(x<STAFF.left)return;
+    addNoteToBar(barFromX(x),pitchFromY(y),curType);
   });
   svg.addEventListener('dragover',e=>e.preventDefault());
   svg.addEventListener('drop',e=>{
     e.preventDefault();
-    const r=svg.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*900,y=(e.clientY-r.top)/r.height*205;
+    const {x,y}=evtXY(e);
+    if(x<STAFF.left)return;
     curType=NOTE_TYPES.find(t=>t.key===e.dataTransfer.getData('text/plain'))||curType;
-    renderLibrary();placeAt(x,y);
+    renderLibrary();
+    addNoteToBar(barFromX(x),pitchFromY(y),curType);
   });
   $('#melodyPlay').onclick=playMelody;
   $('#mPause').onclick=pauseMelody;
   $('#mStop').onclick=()=>{stopPlayback();playIndex=0;};
   $('#mReplay').onclick=()=>{stopPlayback();playIndex=0;playMelody();};
-  $('#melodyClear').onclick=()=>{stopPlayback();melody=Array.from({length:16},()=>({pitch:null,dur:1}));selected=0;renderStudio();};
-  $('#melodyRandom').onclick=()=>{stopPlayback();const scale=[0,2,4,5,7,9,11,12];melody=Array.from({length:16},()=>({pitch:scale[Math.floor(Math.random()*scale.length)],dur:Math.random()<.25?.5:1}));renderStudio();};
+  $('#melodyClear').onclick=()=>{stopPlayback();bars=[[],[]];selectedId=null;renderStudio();};
+  $('#melodyRandom').onclick=()=>{
+    stopPlayback();bars=[[]];noteSeq=0;
+    const scale=[0,2,4,5,7,9,11,12];
+    for(let k=0;k<14;k++){
+      const bar=bars[bars.length-1],opts=[4,2,1,.5].filter(d=>barBeats(bar)+d<=BEATS_PER_BAR+1e-9);
+      if(!opts.length){bars.push([]);continue;}
+      const d=opts[Math.floor(Math.random()*opts.length)];
+      bar.push({id:++noteSeq,pitch:scale[Math.floor(Math.random()*scale.length)],dur:d});
+    }
+    while(bars.length<2)bars.push([]);
+    if(barBeats(bars[bars.length-1])>=BEATS_PER_BAR-1e-9)bars.push([]);
+    selectedId=null;renderStudio();
+  };
   $('#melodyTempo').oninput=e=>$('#melodyTempoLabel').textContent=e.target.value+' BPM';
   $('#studioSound').onchange=e=>{if(e.target.checked)AudioEngine.unlock();};
 }
