@@ -118,7 +118,8 @@ input[type=range]{accent-color:var(--blue)}
 .spritePos span{font-size:38px;filter:drop-shadow(0 6px 6px rgba(80,120,90,.22));display:inline-block;animation:spriteFloat 3.2s ease-in-out infinite}
 .spritePos span:nth-child(2){animation-delay:.5s}.spritePos span:nth-child(3){animation-delay:1s}
 @keyframes spriteFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
-.studioGrid{display:grid;grid-template-columns:224px 1fr;gap:18px;align-items:start}
+.studioGrid{display:grid;grid-template-columns:224px minmax(0,1fr);gap:18px;align-items:start}
+.studioGrid>div{min-width:0}
 .libraryCard{background:rgba(255,255,255,.88);border:1px solid #dfe7f3;border-radius:16px;padding:16px;box-shadow:0 8px 26px rgba(70,100,150,.10);backdrop-filter:blur(6px)}
 .libraryCard h3{font-size:16px;margin:0 0 4px;color:#263c5c}
 .libraryCard .hint{line-height:1.5;margin-bottom:12px}
@@ -1030,12 +1031,14 @@ function initStudio(){
     const r=svg.getBoundingClientRect(),vb=svg.viewBox.baseVal;
     return{x:(e.clientX-r.left)/r.width*vb.width,y:(e.clientY-r.top)/r.height*205};
   }
-  /* 按住已有音符拖动 → 换小节/换音高；轻点 → 选中 */
-  let drag=null,dragMoved=false;
+  /* 按住已有音符拖动 → 换小节/换音高；轻点 → 选中（捕获指针，拖出谱面也能收尾） */
+  let drag=null,dragMoved=false,tapSelect=false;
   svg.addEventListener('pointerdown',e=>{
     const t=e.target.closest?e.target.closest('[data-nid]'):null;
+    dragMoved=false;tapSelect=false;
     if(!t)return;
     drag={id:+t.getAttribute('data-nid'),x:e.clientX,y:e.clientY,moved:false};
+    try{svg.setPointerCapture(e.pointerId);}catch(_){}
   });
   svg.addEventListener('pointermove',e=>{
     if(drag&&!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>6)drag.moved=true;
@@ -1043,15 +1046,16 @@ function initStudio(){
   svg.addEventListener('pointerup',e=>{
     if(!drag)return;
     const d=drag;drag=null;
-    if(!d.moved)return;
+    if(!d.moved){selectedId=d.id;renderStudio();tapSelect=true;return;}
     dragMoved=true;
     const {x,y}=evtXY(e);
     if(x<STAFF.left){renderStudio();return;}
     moveNote(d.id,barFromX(x),pitchFromY(y));
   });
-  svg.addEventListener('pointercancel',()=>{drag=null;});
+  svg.addEventListener('pointercancel',()=>{drag=null;dragMoved=false;});
   svg.addEventListener('click',e=>{
     if(dragMoved){dragMoved=false;return;}
+    if(tapSelect){tapSelect=false;return;}
     const nid=e.target.getAttribute&&e.target.getAttribute('data-nid');
     if(nid){selectedId=+nid;renderStudio();return;}
     const {x,y}=evtXY(e);
