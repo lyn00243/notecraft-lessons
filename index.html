@@ -137,7 +137,8 @@ input[type=range]{accent-color:var(--blue)}
 .staffScroll::-webkit-scrollbar{height:9px}
 .staffScroll::-webkit-scrollbar-thumb{background:#b9cae3;border-radius:9px}
 .staffScroll::-webkit-scrollbar-track{background:#eaf1fb;border-radius:9px}
-.studioStaff{display:block;height:auto;touch-action:none;cursor:crosshair}
+.studioStaff{display:block;height:auto;touch-action:pan-x;cursor:crosshair}
+.studioStaff [data-nid]{touch-action:none;cursor:pointer}
 .studioFootHint{font-size:12px;color:#8b9ab0;margin-top:4px}
 .controlsCard{background:rgba(255,255,255,.9);border:1px solid #dfe7f3;border-radius:16px;padding:14px 18px;box-shadow:0 8px 26px rgba(70,100,150,.10);margin-top:16px}
 .ctrlBtn{border:1.5px solid #dbe5f5;background:#fff;border-radius:11px;padding:9px 14px;font-size:13px;font-weight:700;color:#5b7295;cursor:pointer;transition:.16s;white-space:nowrap}
@@ -418,6 +419,7 @@ input[type=range]{accent-color:var(--blue)}
           <button id="mReplay" class="ctrlBtn" disabled>↻ Replay</button>
           <button id="melodyClear" class="ctrlBtn">× Clear all</button>
           <button id="melodyRandom" class="ctrlBtn">✦ Random</button>
+          <button id="noteDelete" class="ctrlBtn" disabled>🗑 Delete note</button>
         </div>
         <div class="tempoRow"><span>Tempo</span><input type="range" id="melodyTempo" min="70" max="170" value="90"><span id="melodyTempoLabel">90 BPM</span></div>
       </div>
@@ -875,6 +877,13 @@ function barLeft(i){return STAFF.left+i*MEASURE_W;}
 function barFromX(x){return clamp(Math.floor((x-STAFF.left)/MEASURE_W),0,bars.length-1);}
 function staffWidth(){return STAFF.left+bars.length*MEASURE_W+24;}
 function fmtBeats(b){return Number.isInteger(b)?String(b):b.toFixed(1).replace('.5','½');}
+function svgWrap(){return $('#studioStaff').parentElement;}
+/* 仅当最右小节恰好填满 4 拍时，在其右侧自动追加一个等宽空小节（不重复、不预生成） */
+function ensureNextBar(){if(barBeats(bars[bars.length-1])>=BEATS_PER_BAR-1e-9)bars.push([]);}
+/* 删除音符后：末尾出现连续空小节且前一拍不满时才回收，永远至少保留 2 小节、不动含音符的小节 */
+function trimTrailingBars(){while(bars.length>2&&barBeats(bars[bars.length-1])<1e-9&&barBeats(bars[bars.length-2])<BEATS_PER_BAR-1e-9)bars.pop();}
+/* 新小节生成后平滑滚动到最右侧，让空小节进入视野；平时浏览/编辑旧小节不强制滚动 */
+function scrollToNewBar(){const w=svgWrap();requestAnimationFrame(()=>w.scrollTo({left:w.scrollWidth,behavior:'smooth'}));}
 
 function renderStudio(){
   const svg=$('#studioStaff');let h='';
@@ -918,10 +927,11 @@ function renderStudio(){
         h+=`<line x1="${sx}" y1="${y}" x2="${sx}" y2="${ey}" stroke="${col}" stroke-width="2.2" stroke-linecap="round"/>`;
         if(n.dur===.5){h+=`<path d="M${sx} ${ey} q14 3 12 13" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round"/>`;}
       }
-      if(n.dur===4)h+=`<circle cx="${x}" cy="${y}" r="2.5" fill="${col}"/>`;
+      if(n.dur===4)h+=`<circle data-nid="${n.id}" cx="${x}" cy="${y}" r="2.5" fill="${col}"/>`;
     });
   });
   svg.innerHTML=h;
+  const del=$('#noteDelete');if(del)del.disabled=(selectedId===null);
   rebuildMelody();
   $('#noteCount').textContent=melody.length+' '+(melody.length===1?'note':'notes');
   $('#miniJianpu').innerHTML=melody.map(n=>`<span style="${n.id===selectedId?'border-color:#e08e3c;background:#fff4e6':''}">${JIANPU_MAP[n.pitch].d}${n.dur===.5?'̲':n.dur===4?' —':''}</span>`).join('');
@@ -977,10 +987,38 @@ function addNoteToBar(barIdx,pitch,type){
   }
   const n={id:++noteSeq,pitch,dur:type.beats};
   bar.push(n);selectedId=n.id;
-  if(barBeats(bars[bars.length-1])>=BEATS_PER_BAR-1e-9)bars.push([]);
+  const before=bars.length;ensureNextBar();
   renderStudio();
+  if(bars.length>before)scrollToNewBar();
   if($('#studioSound').checked)AudioEngine.tone({freq:pitchFreq(pitch),when:AudioEngine.now()+.01,dur:.35,gain:.18});
   return true;
+}
+/* 拖动已有音符：同小节改音高（位置按时值顺序不变），跨小节校验目标容量后搬移 */
+function moveNote(id,barIdx,pitch){
+  let oldBar=-1,oldIdx=-1;
+  bars.forEach((bar,i)=>{const k=bar.findIndex(x=>x.id===id);if(k>-1){oldBar=i;oldIdx=k;}});
+  if(oldBar<0)return;
+  const n=bars[oldBar][oldIdx];
+  if(oldBar===barIdx){n.pitch=pitch;selectedId=id;renderStudio();return;}
+  if(barBeats(bars[barIdx])+n.dur>BEATS_PER_BAR+1e-9){
+    $('#staffReadout').textContent=`Bar ${barIdx+1} already has ${fmtBeats(barBeats(bars[barIdx]))}/4 beats — not enough room for this note.`;
+    const flag=$('#studioStaff').querySelector(`[data-barflag="${barIdx}"]`);
+    if(flag){flag.setAttribute('fill','#e05b64');setTimeout(()=>{if(flag.isConnected)flag.setAttribute('fill',barBeats(bars[barIdx])>=BEATS_PER_BAR-1e-9?'#2fa36b':'#8b9ab0');},800);}
+    return;
+  }
+  bars[oldBar].splice(oldIdx,1);bars[barIdx].push(n);selectedId=id;
+  const before=bars.length;ensureNextBar();trimTrailingBars();
+  renderStudio();
+  if(bars.length>before)scrollToNewBar();
+  if($('#studioSound').checked)AudioEngine.tone({freq:pitchFreq(pitch),when:AudioEngine.now()+.01,dur:.3,gain:.15});
+}
+/* 删除选中音符：拍数即随 renderStudio 重算，末尾多余空小节回收但不动任何含音符的小节 */
+function deleteSelected(){
+  if(selectedId===null)return;
+  stopPlayback();
+  bars.forEach(bar=>{const k=bar.findIndex(x=>x.id===selectedId);if(k>-1)bar.splice(k,1);});
+  selectedId=null;trimTrailingBars();renderStudio();
+  $('#staffReadout').textContent='Note deleted · measure beat totals recalculated.';
 }
 function flashBarFull(i){
   $('#staffReadout').textContent=`Bar ${i+1} is complete (4/4). Start a new bar.`;
@@ -992,13 +1030,35 @@ function initStudio(){
     const r=svg.getBoundingClientRect(),vb=svg.viewBox.baseVal;
     return{x:(e.clientX-r.left)/r.width*vb.width,y:(e.clientY-r.top)/r.height*205};
   }
+  /* 按住已有音符拖动 → 换小节/换音高；轻点 → 选中 */
+  let drag=null,dragMoved=false;
+  svg.addEventListener('pointerdown',e=>{
+    const t=e.target.closest?e.target.closest('[data-nid]'):null;
+    if(!t)return;
+    drag={id:+t.getAttribute('data-nid'),x:e.clientX,y:e.clientY,moved:false};
+  });
+  svg.addEventListener('pointermove',e=>{
+    if(drag&&!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>6)drag.moved=true;
+  });
+  svg.addEventListener('pointerup',e=>{
+    if(!drag)return;
+    const d=drag;drag=null;
+    if(!d.moved)return;
+    dragMoved=true;
+    const {x,y}=evtXY(e);
+    if(x<STAFF.left){renderStudio();return;}
+    moveNote(d.id,barFromX(x),pitchFromY(y));
+  });
+  svg.addEventListener('pointercancel',()=>{drag=null;});
   svg.addEventListener('click',e=>{
+    if(dragMoved){dragMoved=false;return;}
     const nid=e.target.getAttribute&&e.target.getAttribute('data-nid');
     if(nid){selectedId=+nid;renderStudio();return;}
     const {x,y}=evtXY(e);
     if(x<STAFF.left)return;
     addNoteToBar(barFromX(x),pitchFromY(y),curType);
   });
+  $('#noteDelete').onclick=deleteSelected;
   svg.addEventListener('dragover',e=>e.preventDefault());
   svg.addEventListener('drop',e=>{
     e.preventDefault();
@@ -1012,7 +1072,7 @@ function initStudio(){
   $('#mPause').onclick=pauseMelody;
   $('#mStop').onclick=()=>{stopPlayback();playIndex=0;};
   $('#mReplay').onclick=()=>{stopPlayback();playIndex=0;playMelody();};
-  $('#melodyClear').onclick=()=>{stopPlayback();bars=[[],[]];selectedId=null;renderStudio();};
+  $('#melodyClear').onclick=()=>{stopPlayback();bars=[[],[]];selectedId=null;renderStudio();svgWrap().scrollTo({left:0,behavior:'smooth'});};
   $('#melodyRandom').onclick=()=>{
     stopPlayback();bars=[[]];noteSeq=0;
     const scale=[0,2,4,5,7,9,11,12];
@@ -1023,7 +1083,7 @@ function initStudio(){
       bar.push({id:++noteSeq,pitch:scale[Math.floor(Math.random()*scale.length)],dur:d});
     }
     while(bars.length<2)bars.push([]);
-    if(barBeats(bars[bars.length-1])>=BEATS_PER_BAR-1e-9)bars.push([]);
+    ensureNextBar();
     selectedId=null;renderStudio();
   };
   $('#melodyTempo').oninput=e=>$('#melodyTempoLabel').textContent=e.target.value+' BPM';
