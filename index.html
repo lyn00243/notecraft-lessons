@@ -173,6 +173,8 @@ input[type=range]{accent-color:var(--blue)}
 .staffScroll::-webkit-scrollbar-track{background:#e8edf5;border-radius:10px}
 .studioStaff{display:block;height:auto;touch-action:pan-x;cursor:crosshair}
 .studioStaff [data-nid]{touch-action:none;cursor:pointer}
+#studioStaff ellipse[data-nid]{transition:transform .18s ease;transform-box:fill-box;transform-origin:center}
+#studioStaff ellipse[data-nid]:hover{transform:scale(1.22)}
 .studioFootHint{font-size:12.5px;color:#2b4a74;font-weight:700;margin-top:6px}
 .controlsCard{background:rgba(255,255,255,.9);border:1px solid #dfe7f3;border-radius:16px;padding:14px 18px;box-shadow:0 8px 26px rgba(70,100,150,.10);margin-top:16px}
 .ctrlBtn{border:1.5px solid #dbe5f5;background:#fff;border-radius:11px;padding:9px 14px;font-size:13px;font-weight:700;color:#5b7295;cursor:pointer;transition:.16s;white-space:nowrap}
@@ -887,23 +889,28 @@ function renderStudio(){
   const yTop=STAFF.top,yBot=yTop+4*STAFF.gap,W=staffWidth();
   svg.setAttribute('viewBox',`0 0 ${W} 205`);
   svg.setAttribute('width',W);
+  /* 美化 defs：纸感渐变 / 拍数进度渐变 / 音符柔和投影（纯视觉，不影响交互逻辑） */
+  h+=`<defs><linearGradient id="paperG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffef9"/><stop offset="1" stop-color="#f8f6ee"/></linearGradient><linearGradient id="progFill" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#a5b8ec"/><stop offset="1" stop-color="#8ba3e6"/></linearGradient><linearGradient id="progFillFull" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8fd8ab"/><stop offset="1" stop-color="#5fbf8d"/></linearGradient><filter id="noteShadow" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="1.1" stdDeviation="1.1" flood-color="#23304d" flood-opacity=".2"/></filter></defs>`;
+  /* 纸感画布底（圆角 + 淡边框），谱面整体更有「乐谱纸」质感 */
+  h+=`<rect x="2" y="2" width="${W-4}" height="201" rx="16" fill="url(#paperG)" stroke="#e9e4d6" stroke-width="1.5"/>`;
   /* 小节头部（参考版式）：纯数字编号在上、圆角拍数进度条居中、拍数文字在下 */
   bars.forEach((bar,i)=>{
     const bl=barLeft(i),used=barBeats(bar),full=used>=BEATS_PER_BAR-1e-9;
     const ratio=Math.min(1,used/BEATS_PER_BAR),trackW=MEASURE_W-16;
-    h+=`<text x="${bl+MEASURE_W/2}" y="16" text-anchor="middle" font-size="15" font-weight="800" fill="#33507e">${i+1}</text>`;
+    h+=`<rect x="${bl+MEASURE_W/2-13}" y="3" width="26" height="19" rx="9.5" fill="${full?'#e6f5ec':'#eef3fb'}"/>`;
+    h+=`<text x="${bl+MEASURE_W/2}" y="17" text-anchor="middle" font-size="14" font-weight="800" fill="#33507e">${i+1}</text>`;
     h+=`<rect x="${bl+8}" y="24" width="${trackW}" height="8" rx="4" fill="#e3e9f7"/>`;
-    h+=`<rect x="${bl+8}" y="24" width="${(trackW*ratio).toFixed(1)}" height="8" rx="4" fill="${full?'#86caa1':'#a5b8ec'}"/>`;
+    h+=`<rect x="${bl+8}" y="24" width="${(trackW*ratio).toFixed(1)}" height="8" rx="4" fill="url(#${full?'progFillFull':'progFill'})"/>`;
     h+=`<text data-barflag="${i}" x="${bl+MEASURE_W/2}" y="46" text-anchor="middle" font-size="11" font-weight="700" fill="${full?'#2fa36b':'#8b9ab0'}">${fmtBeats(used)}/4 beats${full?' ✓':''}</text>`;
   });
   /* 五条线（标准记谱黑配色，从左端竖线开始） */
-  for(let i=0;i<5;i++){const y=yTop+i*STAFF.gap;h+=`<line x1="${STAFF.lineStart}" y1="${y}" x2="${STAFF.left+bars.length*MEASURE_W}" y2="${y}" stroke="#1f1f1f" stroke-width="1.3"/>`;}
+  for(let i=0;i<5;i++){const y=yTop+i*STAFF.gap;h+=`<line x1="${STAFF.lineStart}" y1="${y}" x2="${STAFF.left+bars.length*MEASURE_W}" y2="${y}" stroke="#1f1f1f" stroke-width="1.4" stroke-linecap="round"/>`;}
   /* 起始竖线 + 各小节分隔线 */
-  h+=`<line x1="${STAFF.lineStart}" y1="${yTop}" x2="${STAFF.lineStart}" y2="${yBot}" stroke="#111" stroke-width="2.5"/>`;
-  for(let i=1;i<bars.length;i++){const x=barLeft(i);h+=`<line x1="${x}" y1="${yTop}" x2="${x}" y2="${yBot}" stroke="#111" stroke-width="2"/>`;}
+  h+=`<line x1="${STAFF.lineStart}" y1="${yTop}" x2="${STAFF.lineStart}" y2="${yBot}" stroke="#111" stroke-width="2.5" stroke-linecap="round"/>`;
+  for(let i=1;i<bars.length;i++){const x=barLeft(i);h+=`<line x1="${x}" y1="${yTop}" x2="${x}" y2="${yBot}" stroke="#111" stroke-width="2" stroke-linecap="round"/>`;}
   /* 末尾双小节线：细线 + 粗线（终止记号） */
   const rx=STAFF.left+bars.length*MEASURE_W;
-  h+=`<line x1="${rx-10}" y1="${yTop}" x2="${rx-10}" y2="${yBot}" stroke="#111" stroke-width="2"/><line x1="${rx}" y1="${yTop}" x2="${rx}" y2="${yBot}" stroke="#111" stroke-width="4.5"/>`;
+  h+=`<line x1="${rx-10}" y1="${yTop}" x2="${rx-10}" y2="${yBot}" stroke="#111" stroke-width="2" stroke-linecap="round"/><line x1="${rx}" y1="${yTop}" x2="${rx}" y2="${yBot}" stroke="#111" stroke-width="4.5" stroke-linecap="round"/>`;
   /* 高音谱号（G 谱号）：标准 Unicode 音乐字形 𝄞，黑色，卷曲中心环绕第二线 G4（y=101） */
   h+=`<text x="28" y="124" font-size="112" font-family="Georgia,serif" fill="#111">\u{1D11E}</text>`;
   /* 4/4 拍号：每个数字恰好两格高——上 4 底边贴中线（y=86）、下 4 底边贴底线（y=116），紧随谱号 */
@@ -918,16 +925,17 @@ function renderStudio(){
       const x=barLeft(i)+18+(used+n.dur/2)*PX_PER_BEAT,y=STEP_Y[n.pitch];used+=n.dur;
       const jm=JIANPU_MAP[n.pitch];
       const col=n.id===selectedId?'#e08e3c':(DEGREE_COLORS[jm.d]||'#2f6fed');
-      if(n.pitch===0)h+=`<line x1="${x-20}" y1="131" x2="${x+20}" y2="131" stroke="#1f1f1f" stroke-width="1.4"/>`;
-      if(n.pitch===12)h+=`<line x1="${x-20}" y1="41" x2="${x+20}" y2="41" stroke="#1f1f1f" stroke-width="1.4"/>`;
+      if(n.pitch===0)h+=`<line x1="${x-20}" y1="131" x2="${x+20}" y2="131" stroke="#1f1f1f" stroke-width="1.4" stroke-linecap="round"/>`;
+      if(n.pitch===12)h+=`<line x1="${x-20}" y1="41" x2="${x+20}" y2="41" stroke="#1f1f1f" stroke-width="1.4" stroke-linecap="round"/>`;
+      if(n.id===selectedId)h+=`<ellipse cx="${x}" cy="${y}" rx="15" ry="12" fill="none" stroke="${col}" stroke-opacity=".3" stroke-width="5" pointer-events="none"/>`;
       const filled=n.dur<=1;
       const rot=n.dur===4?'':` transform="rotate(-20 ${x} ${y})"`;
-      h+=`<ellipse data-nid="${n.id}" cx="${x}" cy="${y}" rx="9.5" ry="7"${rot} fill="${filled?col:'#fff'}" stroke="${col}" stroke-width="2.4" style="cursor:pointer"/>`;
+      h+=`<g${rot}><ellipse data-nid="${n.id}" cx="${x}" cy="${y}" rx="9.5" ry="7" fill="${filled?col:'#fff'}" stroke="${col}" stroke-width="2.4" filter="url(#noteShadow)" style="cursor:pointer"/></g>`;
       if(n.dur>=.5&&n.dur<=2){
         const up=y>86; /* 中线 B4 = 86 */
         const sx=up?x+9:x-9,ey=up?y-48:y+48;
         h+=`<line x1="${sx}" y1="${y}" x2="${sx}" y2="${ey}" stroke="${col}" stroke-width="2.2" stroke-linecap="round"/>`;
-        if(n.dur===.5){h+=`<path d="M${sx} ${ey} q14 3 12 13" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round"/>`;}
+        if(n.dur===.5){h+=`<path d="M${sx} ${ey} q15 3 13 15" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round"/>`;}
       }
     });
   });
