@@ -127,7 +127,13 @@ input[type=range]{accent-color:var(--blue)}
 .p7key:hover,.p7key.active{background:var(--blue2);color:var(--blue)}
 .p7key.wrong{background:#ffe0e0;color:var(--red);animation:keyShake .35s ease}
 .p7key.done{background:#dcf5e7;color:#1f9d5b;border-color:#9fd9bb}
+.p7key.peek{background:var(--blue2);color:var(--blue)}
 @keyframes keyShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-7px)}50%{transform:translateX(7px)}75%{transform:translateX(-4px)}}
+.answerZone{margin-top:14px;display:flex;align-items:center;justify-content:center;gap:8px;min-height:64px;border:2px dashed #b9c6dd;border-radius:14px;background:#f6f9ff;font-weight:800;color:#5a647d;transition:.15s;user-select:none;cursor:pointer}
+.answerZone.over{border-color:var(--blue);background:var(--blue2);color:var(--blue);transform:scale(1.02)}
+.answerZone.right{border-color:#9fd9bb;background:#dcf5e7;color:#1f9d5b;border-style:solid}
+.answerZone.miss{animation:keyShake .4s ease;border-color:var(--red);color:var(--red)}
+#dragGhost{position:fixed;z-index:99999;transform:translate(-50%,-50%);padding:10px 18px;border-radius:12px;background:var(--blue);color:#fff;font-weight:800;font-size:16px;box-shadow:0 8px 20px rgba(47,111,237,.35);pointer-events:none}
 .badgePass{display:inline-block;background:#e9f7f0;color:var(--green);border-radius:14px;padding:3px 9px;font-size:12px;font-weight:700}
 
 /* ---------- 第三课：Staff Studio（梦幻风格） ---------- */
@@ -343,14 +349,19 @@ input[type=range]{accent-color:var(--blue)}
   </div>
 
   <div class="card">
-    <h3><span class="step">2</span>音符找琴键（5 分钟）· 看谱找键</h3>
-    <p class="lead">五线谱上出现一个音符朋友，看看它住在哪一线哪一间，然后在下面的键盘上点出它的家。</p>
+    <h3><span class="step">2</span>音符找琴键（5 分钟）· 听音找键</h3>
+    <p class="lead">点小喇叭听一听随机音符的声音，在下面的键盘上点琴键试音、找出和它一样的音，再把答案拖到确认区提交。</p>
+    <div class="row" style="margin-top:10px;align-items:center">
+      <button id="playQuizNote" class="primary">📢 听一听这个音</button>
+      <span id="findProgress" style="font-weight:800;color:#5a647d">1 / 7</span>
+      <button id="findRestart">↻ 重新开始</button>
+    </div>
     <div class="stairsStaffWrap">
       <svg id="findStaff" viewBox="0 0 760 205"></svg>
     </div>
     <div class="piano7" id="piano7find" style="max-width:560px;margin-top:14px"></div>
-    <div class="row" style="margin-top:12px;align-items:center"><span id="findProgress" style="font-weight:800;color:#5a647d">1 / 7</span><button id="findRestart">↻ 重新开始</button></div>
-    <div class="feedback wait" id="findHint" style="margin-top:8px">看看这个音符住在五线谱的哪里，在下面的键盘上点一点它的家。</div>
+    <div class="answerZone" id="answerZone"><span class="azLabel">🎯 把答案拖到这里确认</span></div>
+    <div class="feedback wait" id="findHint" style="margin-top:8px">先点 📢 听一听这个音符的声音，再在键盘上试音，把答案拖到确认区。</div>
   </div>
 </section>
 
@@ -710,48 +721,87 @@ function initStep1(){
   $('#stairsReset').onclick=()=>{clearLit('#stairs1');$$('#piano7step1 .p7key').forEach(k=>k.classList.remove('active'));drawStaffBase();p2Feedback('#stairsHint','点播放，眼睛跟着亮起来的台阶一起「往上爬」↗，下面的五线谱会长出音符。','wait');};
 }
 
-/* 第 2 步：音符找琴键（五线谱出现音符 → 键盘找对应键） */
+/* 第 2 步：音符找琴键（喇叭听音 → 键盘试音 → 拖拽确认答案） */
 function initStep2(){
-  const KEYS='#piano7find',STAFF='#findStaff';
-  let cur=0,answered=false;
+  const KEYS='#piano7find',STAFF='#findStaff',ZONE='#answerZone',TOTAL=7;
+  let cur=-1,answered=false,round=1,ghost=null;
   function p2Tone(i){AudioEngine.stopAll();AudioEngine.ensure();AudioEngine.tone({freq:p2Freq(i),when:AudioEngine.now()+.02,dur:.45,gain:.2});}
-  function ask(i){
-    cur=i;answered=false;
-    drawStaffBase(STAFF);
-    addNoteTo(STAFF,i,380,false);
-    $('#findProgress').textContent=`${cur+1} / 7`;
-    p2Feedback('#findHint',`第 ${cur+1} 个音符朋友站上五线谱啦！看看它住的位置，在下面键盘上点一点它的家。`,'wait');
+  function azLabel(t){$(ZONE+' .azLabel').textContent=t;}
+  function newNote(){
+    let n;do{n=Math.floor(Math.random()*7);}while(n===cur);
+    cur=n;answered=false;
+    drawStaffBase(STAFF);addNoteTo(STAFF,cur,380,false);
+    $('#findProgress').textContent=`${round} / ${TOTAL}`;
+    p2Feedback('#findHint','先点 📢 听一听这个音符的声音，在键盘上点琴键试音找一找，再把答案拖到下面的确认区。','wait');
+    setTimeout(()=>{if(!answered)p2Tone(cur);},400);
   }
   function showAll(){
     drawStaffBase(STAFF);
     for(let i=0;i<7;i++)setTimeout(()=>addNoteTo(STAFF,i,STAFF_X(i),true),i*90);
   }
-  renderP7(KEYS,(i,el)=>{
-    if(answered)return;
-    p2Tone(i);
+  function overZone(x,y){const r=$(ZONE).getBoundingClientRect();return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;}
+  function submit(i,k){
     if(i===cur){
       answered=true;
-      el.classList.add('done');
+      k.classList.add('done');
       drawStaffBase(STAFF);addNoteTo(STAFF,cur,380,true);
-      p2Feedback('#findHint',`答对啦！${P2_PITCHES[cur].name} 就住在这里 🎵 它的声音你听到了吗？`,'ok');
-      if(cur<6){
-        setTimeout(()=>{el.classList.remove('done');ask(cur+1);},1150);
-      }else{
-        setTimeout(()=>{
-          el.classList.remove('done');
-          $('#findProgress').textContent='7 / 7';
+      p2Tone(cur);
+      $(ZONE).classList.add('right');azLabel(`${P2_PITCHES[cur].name} ✔`);
+      p2Feedback('#findHint',`答对啦！你听出来了，这就是 ${P2_PITCHES[cur].name} 🎵`,'ok');
+      setTimeout(()=>{
+        k.classList.remove('done');$(ZONE).classList.remove('right');azLabel('🎯 把答案拖到这里确认');
+        if(round<TOTAL){round++;newNote();}
+        else{
+          $('#findProgress').textContent=`${TOTAL} / ${TOTAL}`;
           showAll();
-          p2Feedback('#findHint','🎉 太棒了！七个音符朋友都在键盘上找到家啦！点「重新开始」可以再挑战一次。','ok');
-        },1250);
-      }
+          p2Feedback('#findHint','🎉 太棒了！七个音符朋友都被你用耳朵找出来啦！点「重新开始」再挑战一次。','ok');
+        }
+      },1250);
     }else{
-      el.classList.add('wrong');
-      setTimeout(()=>el.classList.remove('wrong'),400);
-      p2Feedback('#findHint',i<cur?'偏低啦！这个音比它低，往右边的琴键再找找 ↗':'偏高啦！这个音比它高，往左边的琴键再找找 ↘','no');
+      $(ZONE).classList.add('miss');setTimeout(()=>$(ZONE).classList.remove('miss'),450);
+      p2Feedback('#findHint','差一点点！再点 📢 听一听，换个琴键试试看。','no');
     }
+  }
+  /* 键盘：按下=试听该音，按住拖动=把答案拖到确认区 */
+  $(KEYS).innerHTML=P2_PITCHES.map((p,i)=>`<div class="p7key" data-i="${i}">${p.name}</div>`).join("");
+  $$(KEYS+' .p7key').forEach(k=>{
+    const i=+k.dataset.i;
+    k.addEventListener('pointerdown',ev=>{
+      if(answered||ghost)return;
+      ev.preventDefault();
+      k.setPointerCapture(ev.pointerId);
+      p2Tone(i);
+      let dragging=false;const sx=ev.clientX,sy=ev.clientY;
+      const mv=e2=>{
+        if(!dragging&&Math.hypot(e2.clientX-sx,e2.clientY-sy)>12){
+          dragging=true;
+          ghost=document.createElement('div');ghost.id='dragGhost';
+          ghost.textContent=P2_PITCHES[i].name+' 🎵';
+          document.body.appendChild(ghost);
+        }
+        if(dragging){
+          ghost.style.left=e2.clientX+'px';ghost.style.top=e2.clientY+'px';
+          $(ZONE).classList.toggle('over',overZone(e2.clientX,e2.clientY));
+        }
+      };
+      const up=e2=>{
+        k.removeEventListener('pointermove',mv);k.removeEventListener('pointerup',up);k.removeEventListener('pointercancel',up);
+        $(ZONE).classList.remove('over');
+        if(dragging){
+          ghost.remove();ghost=null;
+          if(overZone(e2.clientX,e2.clientY))submit(i,k);
+        }else{
+          k.classList.add('peek');setTimeout(()=>k.classList.remove('peek'),320);
+        }
+      };
+      k.addEventListener('pointermove',mv);
+      k.addEventListener('pointerup',up);
+      k.addEventListener('pointercancel',up);
+    });
   });
-  $('#findRestart').onclick=()=>{answered=true;setTimeout(()=>ask(0),30);};
-  ask(0);
+  $('#playQuizNote').onclick=()=>{if(!answered)p2Tone(cur);};
+  $('#findRestart').onclick=()=>{answered=true;round=1;azLabel('🎯 把答案拖到这里确认');setTimeout(()=>{answered=false;newNote();},30);};
+  newNote();
 }
 
 function initLesson2(){
