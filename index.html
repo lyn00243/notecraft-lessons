@@ -171,6 +171,8 @@ input[type=range]{accent-color:var(--blue)}
 .staffScroll::-webkit-scrollbar{height:10px}
 .staffScroll::-webkit-scrollbar-thumb{background:#9aa9c0;border-radius:10px;border:2px solid #eef2f8}
 .staffScroll::-webkit-scrollbar-track{background:#e8edf5;border-radius:10px}
+.staffWrap{position:relative}
+.staffWrap .dlBtn{position:absolute;right:12px;bottom:14px;z-index:2;box-shadow:0 4px 14px rgba(70,100,150,.28)}
 .studioStaff{display:block;height:auto;touch-action:pan-x;cursor:crosshair}
 .studioStaff [data-nid]{touch-action:none;cursor:pointer}
 #studioStaff ellipse[data-nid]{transition:transform .18s ease;transform-box:fill-box;transform-origin:center}
@@ -394,8 +396,10 @@ input[type=range]{accent-color:var(--blue)}
       <div class="melodyCard">
         <div class="panelHead"><h3>Your melody</h3><span class="noteCount" id="noteCount">0 notes</span></div>
         <p class="hint" style="margin:6px 0 0">Higher sounds go up. Tap a note to hear it, drag it to move it.</p>
-        <div class="staffScroll"><svg class="studioStaff" id="studioStaff" viewBox="0 0 900 205" width="900" height="205"></svg></div>
-        <div class="studioFootHint">Choose a note, then tap the staff or drag it into place.</div>
+        <div class="staffWrap">
+          <div class="staffScroll"><svg class="studioStaff" id="studioStaff" viewBox="0 0 900 205" width="900" height="205"></svg></div>
+          <button id="melodyDownload" class="ctrlBtn dlBtn">⬇ Download Music</button>
+        </div>
         <div class="miniJianpu" id="miniJianpu"></div>
         <div class="row" style="margin-top:10px"><span class="pitchChip" id="staffReadout">Selected: slot 1 · empty</span></div>
       </div>
@@ -411,7 +415,6 @@ input[type=range]{accent-color:var(--blue)}
           <button id="mReplay" class="ctrlBtn" disabled>↻ Replay</button>
           <button id="melodyClear" class="ctrlBtn">× Clear all</button>
           <button id="melodyRandom" class="ctrlBtn">✦ Random</button>
-          <button id="melodyDownload" class="ctrlBtn">⬇ Download Music</button>
           <button id="noteDelete" class="ctrlBtn" disabled>🗑 Delete note</button>
         </div>
         <div class="tempoRow"><span>Tempo</span><input type="range" id="melodyTempo" min="40" max="180" step="5" value="90"><span id="melodyTempoLabel">90 BPM</span></div>
@@ -425,7 +428,7 @@ input[type=range]{accent-color:var(--blue)}
       <div class="modeCard active" data-mode="art"><b>Music-Generated Art</b><span class="hint">Pitch sets the line height, rhythm sets the spacing, tempo sets the flow density, and dynamics set the thickness and brightness.</span></div>
       <div class="sep"></div>
       <div class="row"><button id="vizPlay" class="primary">▶ Play & Visualize</button><button id="vizArtBtn">Generate Full Artwork</button></div>
-      <div class="row" style="margin-top:10px"><button id="useStudioMelody">Use Current Melody</button><button id="useDemoMelody">Try a Demo Melody</button><button id="savePng">Save PNG</button></div>
+      <div class="row" style="margin-top:10px"><button id="savePng">Save PNG</button></div>
       <div class="hint" style="margin-top:12px">Tempo <input type="range" id="vizTempo" min="70" max="170" value="110" style="width:120px"> <span id="vizTempoLabel">110</span> BPM</div>
       <div class="noteReadout" id="vizReadout" style="margin-top:8px">Ready.</div>
     </div>
@@ -1246,8 +1249,6 @@ function initViz(){
     viz.last=performance.now();viz.raf=requestAnimationFrame(vizLoop);
     $('#vizReadout').textContent=`Full artwork generated from ${viz.notes.length} notes.`;
   };
-  $('#useStudioMelody').onclick=()=>{clearTimers();$('#vizReadout').textContent='Using the melody currently on the staff.';};
-  $('#useDemoMelody').onclick=()=>{clearTimers();melody=demoAsMelody().map(n=>({pitch:n.pitch,dur:n.dur}));renderStudio();$('#vizReadout').textContent='Switched to the demo melody (synced to the staff).';};
   $('#savePng').onclick=()=>{const a=document.createElement('a');a.download='NoteCraft-music-art.png';a.href=cv.toDataURL('image/png');a.click();};
 }
 
