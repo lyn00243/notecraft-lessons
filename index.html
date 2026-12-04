@@ -187,6 +187,10 @@ input[type=range]{accent-color:var(--blue)}
 .soundToggle{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:#5b7295;cursor:pointer;user-select:none}
 .soundToggle input{accent-color:#7f9cf0;width:15px;height:15px}
 .pitchChip{display:inline-flex;align-items:center;gap:6px;background:var(--blue2);color:var(--blue);border-radius:20px;padding:4px 10px;font-size:12px}
+.vizCanvas{width:100%;height:auto;display:block;background:#fff;border:1px solid var(--line);border-radius:12px}
+.modeCard{border:1px solid var(--line);border-radius:11px;padding:12px;cursor:pointer;background:#fff}
+.modeCard.active{border-color:var(--blue);background:var(--blue2)}
+.modeCard b{display:block;margin-bottom:4px}
 .miniJianpu{display:flex;gap:5px;flex-wrap:wrap;margin-top:10px}
 .miniJianpu span{display:grid;place-items:center;min-width:30px;height:34px;background:#f6f9fd;border:1px solid var(--line);border-radius:7px;font-family:"Times New Roman",serif;font-size:21px}
 .noteReadout{font-variant-numeric:tabular-nums;color:var(--muted)}
@@ -251,7 +255,7 @@ input[type=range]{accent-color:var(--blue)}
   <div id="startStage">
     <button class="startHot hot1" data-view="lesson1" title="第一课 · 认识音符" aria-label="第一课">1</button>
     <button class="startHot hot2" data-view="lesson2" title="第二课 · 音高与节奏" aria-label="第二课">2</button>
-    <button class="startHot hot3" data-view="lesson3" title="第三课 · 旋律创作" aria-label="第三课">3</button>
+    <button class="startHot hot3" data-view="lesson3" title="第三课 · 创作与可视化" aria-label="第三课">3</button>
   </div>
   <div class="startBottom">
     <button class="startBtn" id="startBtn">▶ 开始冒险</button>
@@ -264,7 +268,7 @@ input[type=range]{accent-color:var(--blue)}
     <button data-view="home" class="active">🏰 主界面</button>
     <button data-view="lesson1">第一课 · 认识音符</button>
     <button data-view="lesson2">第二课 · 音高与节奏</button>
-    <button data-view="lesson3">第三课 · 旋律创作</button>
+    <button data-view="lesson3">第三课 · 创作与可视化</button>
   </nav>
   <button class="soundBtn" id="soundBtn" title="浏览器需要点击一次才能播放声音">🔇 点我开启声音</button>
   <span class="badge">● 完全离线 · 无需联网</span>
@@ -289,7 +293,7 @@ input[type=range]{accent-color:var(--blue)}
     </div>
     <div class="homeCard" data-view="lesson3">
       <span class="num" style="background:#9dc2f0">3</span>
-      <h3>第三课 · 旋律创作</h3>
+      <h3>第三课 · 创作与可视化</h3>
       <p>自己写旋律，把音乐变成画作和弹球动画。</p>
     </div>
   </div>
@@ -410,6 +414,25 @@ input[type=range]{accent-color:var(--blue)}
         <div class="tempoRow"><span>Tempo</span><input type="range" id="melodyTempo" min="40" max="180" step="5" value="90"><span id="melodyTempoLabel">90 BPM</span></div>
         <div class="studioTransport" id="studioTransport" aria-label="Playback 0 percent"><span id="playProg" style="width:0%"></span></div>
       </div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <h3><span class="step">2</span>让旋律可视化（选做）</h3>
+    <p class="hint">把你刚写的旋律交给可视化方案，看看声音能变成什么画面。</p>
+  </div>
+  <div class="grid2">
+    <div class="card" style="margin-bottom:0">
+      <h3><span class="step">2</span>让旋律可视化</h3>
+      <div class="modeCard active" data-mode="art"><b>方案 A · 音乐生成艺术</b><span class="hint">音高决定线条高度，节奏决定间距，速度决定流动密度，力度决定粗细与亮度。</span></div>
+      <div class="sep"></div>
+      <div class="row"><button id="vizPlay" class="primary">▶ 播放并可视化</button><button id="vizArtBtn">生成整幅画作</button></div>
+      <div class="row" style="margin-top:10px"><button id="useStudioMelody">使用当前旋律</button><button id="useDemoMelody">用示例旋律试试</button><button id="savePng">保存 PNG</button></div>
+      <div class="hint" style="margin-top:12px">速度 <input type="range" id="vizTempo" min="70" max="170" value="110" style="width:120px"> <span id="vizTempoLabel">110</span> BPM</div>
+      <div class="noteReadout" id="vizReadout" style="margin-top:8px">准备就绪。</div>
+    </div>
+    <div class="card" style="margin-bottom:0">
+      <canvas class="vizCanvas" id="vizCanvas" width="900" height="480"></canvas>
+      <p class="hint" style="margin-top:8px">画布内容全部在本机生成，可离线保存为图片。</p>
     </div>
   </div>
 </section>
@@ -1095,6 +1118,77 @@ function initStudio(){
 }
 
 /* =========================================================
+   5. 第三课：可视化（生成艺术）
+   ========================================================= */
+const viz={mode:'art',playing:false,static:false,notes:[],strokes:[],timers:[],raf:0,last:0};
+const cv=$('#vizCanvas'),cx=cv.getContext('2d');
+function demoAsMelody(){return [{pitch:5,dur:.5},{pitch:7,dur:.5},{pitch:9,dur:1},{pitch:7,dur:.5},{pitch:9,dur:.5},{pitch:5,dur:.5},{pitch:7,dur:.5},{pitch:5,dur:1}];}
+function collectNotes(){const m=melody.filter(x=>x.pitch!==null);return m.length?m.map(x=>({pitch:x.pitch,dur:x.dur})):demoAsMelody();}
+function clearTimers(){viz.timers.forEach(t=>clearTimeout(t));viz.timers=[];cancelAnimationFrame(viz.raf);viz.playing=false;viz.static=false;}
+function startViz(){
+  clearTimers();AudioEngine.stopAll();AudioEngine.ensure();
+  viz.notes=collectNotes();viz.strokes=[];viz.playing=true;
+  const bpm=+$('#vizTempo').value,t0=AudioEngine.now()+.12;let beat=0;
+  viz.notes.forEach((n,i)=>{
+    const when=t0+beat*60/bpm,dur=n.dur*60/bpm*.9;
+    AudioEngine.tone({freq:pitchFreq(n.pitch),when,dur,gain:.18});
+    viz.timers.push(setTimeout(()=>onVizNote(i,n),Math.max(0,(when-AudioEngine.now())*1000)));
+    beat+=n.dur;
+  });
+  viz.last=performance.now();viz.raf=requestAnimationFrame(vizLoop);$('#vizPlay').textContent='❚❚ 停止';
+}
+function onVizNote(i,n){
+  const j=JIANPU_MAP[n.pitch];
+  $('#vizReadout').textContent=`正在播放：第 ${i+1} 音 · 简谱 ${j.d}${j.oct?'\u0307':''}（${j.name}）· ${pitchFreq(n.pitch).toFixed(1)} Hz · ${n.dur} 拍`;
+  if(viz.mode==='art'){
+    const x=60+(i%8)*105+(Math.random()-.5)*20,y=420-n.pitch*27;
+    viz.strokes.push({x,y,c:DEGREE_COLORS[j.d]||'#2f6fed',w:2+n.dur*4,age:0,seed:Math.random()*10});
+    if(viz.strokes.length>26)viz.strokes.shift();
+  }
+}
+function bg(){const g=cx.createLinearGradient(0,0,900,480);g.addColorStop(0,'#fbfdff');g.addColorStop(1,'#eef4fd');cx.fillStyle=g;cx.fillRect(0,0,900,480);}
+function drawArt(dt){
+  cx.globalAlpha=.16;bg();cx.globalAlpha=1;
+  viz.strokes.forEach(s=>{
+    s.age+=dt*.001;const wave=Math.sin(s.age*1.4+s.seed)*24;
+    cx.beginPath();cx.moveTo(s.x-60,s.y+wave);
+    cx.bezierCurveTo(s.x-10,s.y-55+wave,s.x+70,s.y+55-wave,s.x+150,s.y+wave*.4);
+    cx.strokeStyle=s.c;cx.lineWidth=s.w;cx.globalAlpha=.55;cx.lineCap='round';cx.stroke();
+    for(let k=0;k<7;k++){
+      const px=s.x+((k*23+s.age*35)%170)-20,py=s.y+Math.sin(s.age*2+k+s.seed)*30+(k-3)*7;
+      cx.beginPath();cx.arc(px,py,1.8+s.w*.25,0,7);cx.fillStyle=s.c;cx.globalAlpha=.18;cx.fill();
+    }
+  });
+  cx.globalAlpha=1;cx.fillStyle='#66748a';cx.font='13px sans-serif';cx.fillText('方案 A · 音乐生成艺术：音高 → 高度，节奏 → 间距，速度 → 流动',18,28);
+}
+function vizLoop(ts){
+  if(!viz.playing&&!viz.static)return;
+  const dt=Math.min(40,ts-viz.last||16);viz.last=ts;
+  drawArt(dt);
+  viz.raf=requestAnimationFrame(vizLoop);
+}
+function initViz(){
+  bg();cx.fillStyle='#66748a';cx.font='14px sans-serif';cx.fillText('点击“播放并可视化”开始',24,40);
+  $$('.modeCard').forEach(c=>c.onclick=()=>{
+    $$('.modeCard').forEach(x=>x.classList.toggle('active',x===c));viz.mode='art';clearTimers();bg();
+    cx.fillStyle='#66748a';cx.font='14px sans-serif';cx.fillText('方案 A · 音乐生成艺术',24,40);
+    $('#vizPlay').textContent='▶ 播放并可视化';
+  });
+  $('#vizTempo').oninput=e=>$('#vizTempoLabel').textContent=e.target.value;
+  $('#vizPlay').onclick=()=>{if(viz.playing){clearTimers();$('#vizPlay').textContent='▶ 播放并可视化';}else startViz();};
+  $('#vizArtBtn').onclick=()=>{
+    clearTimers();viz.mode='art';$$('.modeCard').forEach(x=>x.classList.toggle('active',x.dataset.mode==='art'));
+    viz.notes=collectNotes();viz.strokes=[];viz.static=true;
+    viz.notes.forEach((n,i)=>{const j=JIANPU_MAP[n.pitch];viz.strokes.push({x:60+(i%8)*105,y:420-n.pitch*27,c:DEGREE_COLORS[j.d]||'#2f6fed',w:2+n.dur*4,age:0,seed:Math.random()*10});});
+    viz.last=performance.now();viz.raf=requestAnimationFrame(vizLoop);
+    $('#vizReadout').textContent=`已根据 ${viz.notes.length} 个音生成整幅画作。`;
+  };
+  $('#useStudioMelody').onclick=()=>{clearTimers();$('#vizReadout').textContent='已使用五线谱上当前的旋律。';};
+  $('#useDemoMelody').onclick=()=>{clearTimers();melody=demoAsMelody().map(n=>({pitch:n.pitch,dur:n.dur}));renderStudio();$('#vizReadout').textContent='已切换到示例旋律（并同步到五线谱）。';};
+  $('#savePng').onclick=()=>{const a=document.createElement('a');a.download='NoteCraft-音乐画作.png';a.href=cv.toDataURL('image/png');a.click();};
+}
+
+/* =========================================================
    6. 导航与初始化
    ========================================================= */
 function showView(name){
@@ -1102,6 +1196,7 @@ function showView(name){
   $$('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name));
   $('#startScreen').classList.add('hidden');
   AudioEngine.stopAll();
+  if(name!=='lesson3')clearTimers();
   window.scrollTo({top:0,behavior:'smooth'});
 }
 $$('#tabs button').forEach(b=>b.onclick=()=>showView(b.dataset.view));
@@ -1141,7 +1236,7 @@ $('#startBtn').onclick=()=>showView('home');
   ['pointerdown','keydown','touchstart'].forEach(ev=>document.addEventListener(ev,()=>setTimeout(refresh,150),{passive:true}));
   setTimeout(refresh,400);
 })();
-initCards();initAcademy();initLesson2();initStudio();
+initCards();initAcademy();initLesson2();initStudio();initViz();
 </script>
 </body>
 </html>
