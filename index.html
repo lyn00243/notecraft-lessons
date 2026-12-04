@@ -425,7 +425,6 @@ input[type=range]{accent-color:var(--blue)}
     <div class="card" style="margin-bottom:0">
       <h3><span class="step">2</span>让旋律可视化</h3>
       <div class="modeCard active" data-mode="art"><b>方案 A · 音乐生成艺术</b><span class="hint">音高决定线条高度，节奏决定间距，速度决定流动密度，力度决定粗细与亮度。</span></div>
-      <div class="modeCard" data-mode="physics" style="margin-top:10px"><b>方案 B · 物理弹球可视化</b><span class="hint">播放时小球在竖直管道里弹起，跳得越高代表音越高，像音乐喷泉。</span></div>
       <div class="sep"></div>
       <div class="row"><button id="vizPlay" class="primary">▶ 播放并可视化</button><button id="vizArtBtn">生成整幅画作</button></div>
       <div class="row" style="margin-top:10px"><button id="useStudioMelody">使用当前旋律</button><button id="useDemoMelody">用示例旋律试试</button><button id="savePng">保存 PNG</button></div>
@@ -821,8 +820,13 @@ function initLesson2(){
 /* =========================================================
    4. 第三课：Staff Studio 创作（高音谱号 + 4/4 拍 + 拖拽）
    ========================================================= */
-const JIANPU_MAP=[{d:'3'},{d:'4'},{d:'5'},{d:'6'},{d:'7'},{d:'1'},{d:'2'},{d:'3'},{d:'4'},{d:'5'},{d:'6'},{d:'7'},{d:'1'}];
-const SEMI=[4,6,7,9,11,12,14,16,17,19,21,23,24];
+/* 标准高音谱表（复刻乐理规范）：线 E4-G4-B4-D5-F5、间 F4-A4-C5-E5，
+   中央 C4 在下加一线，A5 在上加一线；符干：中线 B4 以下向上（右侧）、及以上向下（左侧） */
+const JIANPU_MAP=[
+  {d:'1',oct:0,name:'C4'},{d:'2',oct:0,name:'D4'},{d:'3',oct:0,name:'E4'},{d:'4',oct:0,name:'F4'},{d:'5',oct:0,name:'G4'},{d:'6',oct:0,name:'A4'},{d:'7',oct:0,name:'B4'},
+  {d:'1',oct:1,name:'C5'},{d:'2',oct:1,name:'D5'},{d:'3',oct:1,name:'E5'},{d:'4',oct:1,name:'F5'},{d:'5',oct:1,name:'G5'},{d:'6',oct:1,name:'A5'}
+];
+const SEMI=[0,2,4,5,7,9,11,12,14,16,17,19,21];
 const DEGREE_COLORS={'1':'#2f6fed','2':'#28a8b9','3':'#2fa36b','4':'#f2b544','5':'#ef8b3c','6':'#e05b64','7':'#7c5cff'};
 /* 标准高音谱号（Material Design 官方 treble clef 路径，24x24） */
 const CLEF_PATH='M13 11V7.5l2.2-2.21c.8-.79.95-2.05.39-3.03A2.47 2.47 0 0 0 13.45 1c-.21 0-.45.03-.64.09C11.73 1.38 11 2.38 11 3.5v3.24L7.86 9.91a5.95 5.95 0 0 0-1.25 6.43c.77 1.9 2.45 3.21 4.39 3.55v.61c0 .26-.23.5-.5.5H9v2h1.5c1.35 0 2.5-1.11 2.5-2.5V20c2.03 0 4.16-1.92 4.16-4.75c0-2.3-1.92-4.25-4.16-4.25m0-7.5c0-.23.11-.41.32-.47c.22-.06.45.03.56.23a.5.5 0 0 1-.08.61l-.8.86zm-2 8c-.97.64-1.7 1.74-1.96 2.76l1.96.52v3.05a3.86 3.86 0 0 1-2.57-2.26c-.59-1.46-.27-3.12.83-4.24L11 9.5zm2 6.5v-5.06c1.17 0 2.18 1.1 2.18 2.31C15.18 17 13.91 18 13 18';
@@ -866,9 +870,11 @@ function renderLibrary(){
   });
 }
 
-/* 五线谱：标准高音谱号 + 4/4 拍号 + 等宽小节（每小节恰好 4 拍）+ 编号与拍数显示 */
-const STAFF={left:150,top:56,gap:15};
-const STEP_Y=[137,130,122,115,107,100,92,85,77,70,62,55,47]; // pitch 0..12 对应 y，越高音越靠上
+/* 五线谱布局：线起点 76，谱号+拍号占开头区域，第一小节从 216 开始；
+   五线 y=56(E5) 71(D5) 86(B4中线) 101(G4) 116(E4)，半步 7.5px；
+   STEP_Y：C4(下加一线)→A5(上加一线)，每个位置都精确落在某条线或间上 */
+const STAFF={lineStart:76,left:216,top:56,gap:15};
+const STEP_Y=[131,123.5,116,108.5,101,93.5,86,78.5,71,63.5,56,48.5,41]; // pitch 0..12 = C4..A5
 function pitchFromY(y){let best=0,bd=1e9;STEP_Y.forEach((sy,i)=>{const d=Math.abs(sy-y);if(d<bd){bd=d;best=i;}});return best;}
 function barLeft(i){return STAFF.left+i*MEASURE_W;}
 function barFromX(x){return clamp(Math.floor((x-STAFF.left)/MEASURE_W),0,bars.length-1);}
@@ -897,43 +903,48 @@ function renderStudio(){
     h+=`<text x="${bl+MEASURE_W/2}" y="${yTop-32}" text-anchor="middle" font-size="12" font-weight="700" fill="#5b7295">Bar ${i+1}</text>`;
     h+=`<text data-barflag="${i}" x="${bl+MEASURE_W/2}" y="${yTop-17}" text-anchor="middle" font-size="11" font-weight="700" fill="${full?'#2fa36b':'#8b9ab0'}">${fmtBeats(used)}/4 ${full?'✓':''}</text>`;
   });
-  /* 五条线 */
-  for(let i=0;i<5;i++){const y=yTop+i*STAFF.gap;h+=`<line x1="${STAFF.left}" y1="${y}" x2="${STAFF.left+bars.length*MEASURE_W}" y2="${y}" stroke="#7c93b5" stroke-width="1.4"/>`;}
-  /* 小节线：起始线、各分隔线、末尾双线 */
-  h+=`<line x1="${STAFF.left}" y1="${yTop}" x2="${STAFF.left}" y2="${yBot}" stroke="#7c93b5" stroke-width="1.8"/>`;
+  /* 五条线（从谱表起点 lineStart 开始） */
+  for(let i=0;i<5;i++){const y=yTop+i*STAFF.gap;h+=`<line x1="${STAFF.lineStart}" y1="${y}" x2="${STAFF.left+bars.length*MEASURE_W}" y2="${y}" stroke="#7c93b5" stroke-width="1.4"/>`;}
+  /* 小节线：谱表起始粗线、各分隔线、末尾双线 */
+  h+=`<line x1="${STAFF.lineStart}" y1="${yTop}" x2="${STAFF.lineStart}" y2="${yBot}" stroke="#7c93b5" stroke-width="3"/>`;
   for(let i=1;i<bars.length;i++){const x=barLeft(i);h+=`<line x1="${x}" y1="${yTop}" x2="${x}" y2="${yBot}" stroke="#7c93b5" stroke-width="1.6"/>`;}
   const rx=STAFF.left+bars.length*MEASURE_W;
   h+=`<line x1="${rx-6}" y1="${yTop}" x2="${rx-6}" y2="${yBot}" stroke="#7c93b5" stroke-width="1.6"/><line x1="${rx}" y1="${yTop}" x2="${rx}" y2="${yBot}" stroke="#7c93b5" stroke-width="3"/>`;
-  /* 标准高音谱号 */
+  /* 高音谱号（G 谱号）：卷曲中心环绕第二线 G4（y=101） */
   const clefScale=3.7,clefY=yTop+STAFF.gap*3-clefScale*12;
-  h+=`<g transform="translate(24 ${clefY}) scale(${clefScale})"><path d="${CLEF_PATH}" fill="#2f6fed"/></g>`;
-  /* 4/4 拍号：上 4 下 4，传统记谱样式 */
-  h+=`<text x="112" y="${yTop+STAFF.gap*1.7}" text-anchor="middle" font-size="30" font-weight="800" font-family="Georgia,serif" fill="#2b4a74">4</text>`;
-  h+=`<text x="112" y="${yTop+STAFF.gap*4.1}" text-anchor="middle" font-size="30" font-weight="800" font-family="Georgia,serif" fill="#2b4a74">4</text>`;
-  /* 音符：按小节内累计拍数定位，相邻符头间隔=(dur1+dur2)/2 拍，天然不重叠 */
+  h+=`<g transform="translate(80 ${clefY}) scale(${clefScale})"><path d="${CLEF_PATH}" fill="#2f6fed"/></g>`;
+  /* 4/4 拍号：上 4 占上两间（1-3 线）、下 4 占下两间（3-5 线），位于谱表内部 */
+  h+=`<text x="190" y="${yTop+27}" text-anchor="middle" font-size="30" font-weight="800" font-family="Georgia,serif" fill="#2b4a74">4</text>`;
+  h+=`<text x="190" y="${yTop+57}" text-anchor="middle" font-size="30" font-weight="800" font-family="Georgia,serif" fill="#2b4a74">4</text>`;
+  /* 音符：按小节内累计拍数定位，相邻符头间隔=(dur1+dur2)/2 拍，天然不重叠。
+     加线只在真正的线位：C4 下加一线、A5 上加一线（D4/G5 是谱外之「间」，不画线）。
+     符干：中线 B4 以下向上（符头右侧），中线及以上向下（符头左侧），长度约一个八度 */
   bars.forEach((bar,i)=>{
     let used=0;
     bar.forEach(n=>{
       const x=barLeft(i)+18+(used+n.dur/2)*PX_PER_BEAT,y=STEP_Y[n.pitch];used+=n.dur;
-      const col=n.id===selectedId?'#e08e3c':(DEGREE_COLORS[JIANPU_MAP[n.pitch].d]||'#2f6fed');
-      if(y<yTop)h+=`<line x1="${x-16}" y1="${y}" x2="${x+16}" y2="${y}" stroke="#7c93b5" stroke-width="1.3"/>`;
-      if(y>yBot)h+=`<line x1="${x-16}" y1="${y}" x2="${x+16}" y2="${y}" stroke="#7c93b5" stroke-width="1.3"/>`;
+      const jm=JIANPU_MAP[n.pitch];
+      const col=n.id===selectedId?'#e08e3c':(DEGREE_COLORS[jm.d]||'#2f6fed');
+      if(n.pitch===0)h+=`<line x1="${x-20}" y1="131" x2="${x+20}" y2="131" stroke="#7c93b5" stroke-width="1.4"/>`;
+      if(n.pitch===12)h+=`<line x1="${x-20}" y1="41" x2="${x+20}" y2="41" stroke="#7c93b5" stroke-width="1.4"/>`;
       const filled=n.dur<=1;
-      h+=`<ellipse data-nid="${n.id}" cx="${x}" cy="${y}" rx="9.5" ry="6.5" transform="rotate(-20 ${x} ${y})" fill="${filled?col:'#fff'}" stroke="${col}" stroke-width="2.4" style="cursor:pointer"/>`;
-      if(n.dur>=.5&&n.dur<=2){const up=y>yTop+2*STAFF.gap;const sx=up?x-9:x+9,ey=up?y-38:y+38;
+      const rot=n.dur===4?'':` transform="rotate(-20 ${x} ${y})"`;
+      h+=`<ellipse data-nid="${n.id}" cx="${x}" cy="${y}" rx="9.5" ry="7"${rot} fill="${filled?col:'#fff'}" stroke="${col}" stroke-width="2.4" style="cursor:pointer"/>`;
+      if(n.dur>=.5&&n.dur<=2){
+        const up=y>86; /* 中线 B4 = 86 */
+        const sx=up?x+9:x-9,ey=up?y-48:y+48;
         h+=`<line x1="${sx}" y1="${y}" x2="${sx}" y2="${ey}" stroke="${col}" stroke-width="2.2" stroke-linecap="round"/>`;
         if(n.dur===.5){h+=`<path d="M${sx} ${ey} q14 3 12 13" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round"/>`;}
       }
-      if(n.dur===4)h+=`<circle data-nid="${n.id}" cx="${x}" cy="${y}" r="2.5" fill="${col}"/>`;
     });
   });
   svg.innerHTML=h;
   const del=$('#noteDelete');if(del)del.disabled=(selectedId===null);
   rebuildMelody();
   $('#noteCount').textContent=melody.length+' '+(melody.length===1?'note':'notes');
-  $('#miniJianpu').innerHTML=melody.map(n=>`<span style="${n.id===selectedId?'border-color:#e08e3c;background:#fff4e6':''}">${JIANPU_MAP[n.pitch].d}${n.dur===.5?'̲':n.dur===4?' —':''}</span>`).join('');
+  $('#miniJianpu').innerHTML=melody.map(n=>{const jm=JIANPU_MAP[n.pitch];return `<span style="${n.id===selectedId?'border-color:#e08e3c;background:#fff4e6':''}">${jm.d}${jm.oct?'\u0307':''}${n.dur===.5?'\u0332':''}</span>`;}).join('');
   const sel=melody.find(n=>n.id===selectedId);
-  $('#staffReadout').textContent=sel?`Selected · ${JIANPU_MAP[sel.pitch].d} · ${sel.dur} beat${sel.dur===1?'':'s'} · ${pitchFreq(sel.pitch).toFixed(1)} Hz`:`Pick a note, then tap a bar · each bar holds exactly 4 beats`;
+  $('#staffReadout').textContent=sel?`Selected · ${JIANPU_MAP[sel.pitch].d}${JIANPU_MAP[sel.pitch].oct?'\u0307':''} (${JIANPU_MAP[sel.pitch].name}) · ${sel.dur} beat${sel.dur===1?'':'s'} · ${pitchFreq(sel.pitch).toFixed(1)} Hz`:`Pick a note, then tap a bar · each bar holds exactly 4 beats`;
 }
 
 /* 播放控制：播放 / 暂停 / 停止 / 重播（含底部播放进度条） */
@@ -1112,14 +1123,14 @@ function initStudio(){
 /* =========================================================
    5. 第三课：可视化（A 生成艺术 / B 物理弹球）
    ========================================================= */
-const viz={mode:'art',playing:false,static:false,notes:[],strokes:[],ball:{y:380,vy:0},timers:[],raf:0,last:0};
+const viz={mode:'art',playing:false,static:false,notes:[],strokes:[],timers:[],raf:0,last:0};
 const cv=$('#vizCanvas'),cx=cv.getContext('2d');
 function demoAsMelody(){return [{pitch:5,dur:.5},{pitch:7,dur:.5},{pitch:9,dur:1},{pitch:7,dur:.5},{pitch:9,dur:.5},{pitch:5,dur:.5},{pitch:7,dur:.5},{pitch:5,dur:1}];}
 function collectNotes(){const m=melody.filter(x=>x.pitch!==null);return m.length?m.map(x=>({pitch:x.pitch,dur:x.dur})):demoAsMelody();}
 function clearTimers(){viz.timers.forEach(t=>clearTimeout(t));viz.timers=[];cancelAnimationFrame(viz.raf);viz.playing=false;viz.static=false;}
 function startViz(){
   clearTimers();AudioEngine.stopAll();AudioEngine.ensure();
-  viz.notes=collectNotes();viz.strokes=[];viz.ball={y:380,vy:0};viz.playing=true;
+  viz.notes=collectNotes();viz.strokes=[];viz.playing=true;
   const bpm=+$('#vizTempo').value,t0=AudioEngine.now()+.12;let beat=0;
   viz.notes.forEach((n,i)=>{
     const when=t0+beat*60/bpm,dur=n.dur*60/bpm*.9;
@@ -1131,14 +1142,14 @@ function startViz(){
 }
 function onVizNote(i,n){
   const j=JIANPU_MAP[n.pitch];
-  $('#vizReadout').textContent=`正在播放：第 ${i+1} 音 · 简谱 ${j.d} · ${pitchFreq(n.pitch).toFixed(1)} Hz · ${n.dur} 拍`;
+  $('#vizReadout').textContent=`正在播放：第 ${i+1} 音 · 简谱 ${j.d}${j.oct?'\u0307':''}（${j.name}）· ${pitchFreq(n.pitch).toFixed(1)} Hz · ${n.dur} 拍`;
   if(viz.mode==='art'){
     const x=60+(i%8)*105+(Math.random()-.5)*20,y=420-n.pitch*27;
     viz.strokes.push({x,y,c:DEGREE_COLORS[j.d]||'#2f6fed',w:2+n.dur*4,age:0,seed:Math.random()*10});
     if(viz.strokes.length>26)viz.strokes.shift();
-  }else viz.ball.vy=-(7.5+n.pitch*1.25);
+  }
 }
-function bg(){const g=cx.createLinearGradient(0,0,900,480);if(viz.mode==='art'){g.addColorStop(0,'#fbfdff');g.addColorStop(1,'#eef4fd');}else{g.addColorStop(0,'#ffffff');g.addColorStop(1,'#eef3fa');}cx.fillStyle=g;cx.fillRect(0,0,900,480);}
+function bg(){const g=cx.createLinearGradient(0,0,900,480);g.addColorStop(0,'#fbfdff');g.addColorStop(1,'#eef4fd');cx.fillStyle=g;cx.fillRect(0,0,900,480);}
 function drawArt(dt){
   cx.globalAlpha=.16;bg();cx.globalAlpha=1;
   viz.strokes.forEach(s=>{
@@ -1153,28 +1164,17 @@ function drawArt(dt){
   });
   cx.globalAlpha=1;cx.fillStyle='#66748a';cx.font='13px sans-serif';cx.fillText('方案 A · 音乐生成艺术：音高 → 高度，节奏 → 间距，速度 → 流动',18,28);
 }
-function drawPhysics(dt){
-  bg();const left=300,right=600,top=40,bottom=420;
-  cx.fillStyle='#f5f8fc';cx.fillRect(left,top,right-left,bottom-top);
-  cx.strokeStyle='#9fb0c6';cx.lineWidth=2;cx.strokeRect(left,top,right-left,bottom-top);
-  for(let p=0;p<=12;p+=2){const y=400-p*27;cx.strokeStyle='#dbe3ee';cx.lineWidth=1;cx.beginPath();cx.moveTo(left,y);cx.lineTo(right,y);cx.stroke();cx.fillStyle='#94a3b8';cx.font='10px sans-serif';cx.fillText(String(p),left-22,y+3);}
-  cx.fillStyle='#94a3b8';cx.font='12px sans-serif';cx.fillText('音高 →',left-58,top+12);
-  if(viz.playing||viz.static){viz.ball.vy+=.42*dt/16.7;viz.ball.y+=viz.ball.vy*dt/16.7;if(viz.ball.y>bottom-14){viz.ball.y=bottom-14;viz.ball.vy*=-.62;if(Math.abs(viz.ball.vy)<1)viz.ball.vy=0;}if(viz.ball.y<top+14){viz.ball.y=top+14;viz.ball.vy=Math.abs(viz.ball.vy)*.4;}}
-  const r=14,g=cx.createRadialGradient(446,viz.ball.y-5,2,450,viz.ball.y,r);
-  g.addColorStop(0,'#ffd8a8');g.addColorStop(1,'#ef8b3c');cx.fillStyle=g;cx.beginPath();cx.arc(450,viz.ball.y,r,0,7);cx.fill();cx.strokeStyle='#c56d26';cx.lineWidth=1.5;cx.stroke();
-  cx.fillStyle='#66748a';cx.font='13px sans-serif';cx.fillText('方案 B · 物理可视化：小球跳得越高，音越高',18,28);
-}
 function vizLoop(ts){
   if(!viz.playing&&!viz.static)return;
   const dt=Math.min(40,ts-viz.last||16);viz.last=ts;
-  if(viz.mode==='art')drawArt(dt);else drawPhysics(dt);
+  drawArt(dt);
   viz.raf=requestAnimationFrame(vizLoop);
 }
 function initViz(){
   bg();cx.fillStyle='#66748a';cx.font='14px sans-serif';cx.fillText('点击“播放并可视化”开始',24,40);
   $$('.modeCard').forEach(c=>c.onclick=()=>{
-    $$('.modeCard').forEach(x=>x.classList.toggle('active',x===c));viz.mode=c.dataset.mode;clearTimers();bg();
-    cx.fillStyle='#66748a';cx.font='14px sans-serif';cx.fillText(viz.mode==='art'?'方案 A · 音乐生成艺术':'方案 B · 物理弹球可视化',24,40);
+    $$('.modeCard').forEach(x=>x.classList.toggle('active',x===c));viz.mode='art';clearTimers();bg();
+    cx.fillStyle='#66748a';cx.font='14px sans-serif';cx.fillText('方案 A · 音乐生成艺术',24,40);
     $('#vizPlay').textContent='▶ 播放并可视化';
   });
   $('#vizTempo').oninput=e=>$('#vizTempoLabel').textContent=e.target.value;
