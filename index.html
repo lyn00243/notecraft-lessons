@@ -419,7 +419,7 @@ input[type=range]{accent-color:var(--blue)}
   <div class="grid2">
     <div class="card" style="margin-bottom:0">
       <h3><span class="step">2</span>让旋律可视化</h3>
-      <div class="modeCard active" data-mode="art"><b>方案 A · 音乐生成艺术</b><span class="hint">音高决定线条高度，节奏决定间距，速度决定流动密度，力度决定粗细与亮度。</span></div>
+      <div class="modeCard active" data-mode="art"><b>音乐生成艺术</b><span class="hint">音高决定线条高度，节奏决定间距，速度决定流动密度，力度决定粗细与亮度。</span></div>
       <div class="sep"></div>
       <div class="row"><button id="vizPlay" class="primary">▶ 播放并可视化</button><button id="vizArtBtn">生成整幅画作</button></div>
       <div class="row" style="margin-top:10px"><button id="useStudioMelody">使用当前旋律</button><button id="useDemoMelody">用示例旋律试试</button><button id="savePng">保存 PNG</button></div>
@@ -1155,7 +1155,7 @@ function drawArt(dt){
       cx.beginPath();cx.arc(px,py,1.8+s.w*.25,0,7);cx.fillStyle=s.c;cx.globalAlpha=.18;cx.fill();
     }
   });
-  cx.globalAlpha=1;cx.fillStyle='#66748a';cx.font='13px sans-serif';cx.fillText('方案 A · 音乐生成艺术：音高 → 高度，节奏 → 间距，速度 → 流动',18,28);
+  cx.globalAlpha=1;cx.fillStyle='#66748a';cx.font='13px sans-serif';cx.fillText('音乐生成艺术：音高 → 高度，节奏 → 间距，速度 → 流动',18,28);
 }
 function vizLoop(ts){
   if(!viz.playing&&!viz.static)return;
@@ -1167,7 +1167,7 @@ function initViz(){
   bg();cx.fillStyle='#66748a';cx.font='14px sans-serif';cx.fillText('点击“播放并可视化”开始',24,40);
   $$('.modeCard').forEach(c=>c.onclick=()=>{
     $$('.modeCard').forEach(x=>x.classList.toggle('active',x===c));viz.mode='art';clearTimers();bg();
-    cx.fillStyle='#66748a';cx.font='14px sans-serif';cx.fillText('方案 A · 音乐生成艺术',24,40);
+    cx.fillStyle='#66748a';cx.font='14px sans-serif';cx.fillText('音乐生成艺术',24,40);
     $('#vizPlay').textContent='▶ 播放并可视化';
   });
   $('#vizTempo').oninput=e=>$('#vizTempoLabel').textContent=e.target.value;
