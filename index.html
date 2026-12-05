@@ -105,8 +105,8 @@ input[type=range]{accent-color:var(--blue)}
 .disc-dur b{font-size:14px}
 .disc-track{position:relative;height:16px;border-radius:9px;background:#eef3fa;border:1px solid var(--line);overflow:hidden;margin-top:5px}
 .disc-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--c);border-radius:9px}
-.disc-beats{display:flex;justify-content:space-between;margin-top:5px}
-.disc-beats span{width:24px;height:24px;border-radius:50%;background:#eef3fa;border:1px solid var(--line);display:grid;place-items:center;font-size:12px;font-weight:800;color:#8fa3be;transition:.1s}
+.disc-beats{position:relative;height:26px;margin-top:5px}
+.disc-beats span{position:absolute;top:0;transform:translateX(-50%);width:24px;height:24px;border-radius:50%;background:#eef3fa;border:1px solid var(--line);display:grid;place-items:center;font-size:12px;font-weight:800;color:#8fa3be;transition:.1s}
 .disc-beats span.lit{background:var(--c);border-color:var(--c);color:#fff}
 @media(max-width:680px){.disc-row{grid-template-columns:70px 1fr;grid-template-rows:auto auto}.disc-dur{grid-column:1/-1}}
 
@@ -606,7 +606,7 @@ function renderDiscover(){
       <button class="disc-symbol" aria-label="Play ${n.name}">${noteSVG(n.key,n.color)}<span>${n.name}</span></button>
       <div class="disc-dur"><b>${beatsLabel(n.beats)}</b>
         <div class="disc-track"><span class="disc-fill"></span></div>
-        <div class="disc-beats">${[1,2,3,4].map(i=>`<span>${i}</span>`).join('')}</div>
+        <div class="disc-beats">${[[.5,'½'],[1,'1'],[2,'2'],[3,'3'],[4,'4']].map(([v,l])=>`<span data-v="${v}" style="left:${v/4*100}%">${l}</span>`).join('')}</div>
       </div>
     </div>`).join('');
   $$('#discoverRows .disc-row').forEach(row=>{
@@ -628,9 +628,10 @@ function playDiscover(n){
   row.classList.add('playing');
   const tick=()=>{
     const el=(performance.now()-t0)/1000/BEAT_SEC;
-    const pct=Math.min(el/n.beats*100,100)+'%';
+    /* 轨道全程=4 拍：填充长度表示拍数——全音符到「4」、二分到「2」、四分到「1」、八分到「½」，速度恒定 */
+    const pct=Math.min(el/4*100,100)+'%';
     fill.style.width=pct;
-    ticks.forEach((t,i)=>t.classList.toggle('lit',el>=i&&i<n.beats));
+    ticks.forEach(t=>t.classList.toggle('lit',el>=+t.dataset.v));
     if(el<n.beats){discRaf=requestAnimationFrame(tick);}
     else{
       row.classList.remove('playing');
